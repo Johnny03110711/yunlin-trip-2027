@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>行程規劃小工具｜Trip Planner</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🧭</span>
+        <div>
+          <h1>行程規劃小工具</h1>
+          <p class="subtitle">輕鬆安排每日時間軸、預算與行前清單</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions no-print">
+        <div class="trip-switcher">
+          <label for="tripSelect" class="sr-only">切換行程</label>
+          <select id="tripSelect" title="切換行程"></select>
+          <button id="newTripBtn" class="btn btn-primary" type="button">＋ 新行程</button>
+        </div>
+        <div class="utility-btns">
+          <button id="exportBtn" class="btn btn-ghost" type="button" title="匯出 JSON 備份">匯出</button>
+          <label class="btn btn-ghost file-label" title="匯入 JSON 備份">
+            匯入
+            <input id="importInput" type="file" accept=".json" hidden />
+          </label>
+          <button id="printBtn" class="btn btn-ghost" type="button" title="列印或存成 PDF">列印 / PDF</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Trip Overview Hero Card -->
+    <section class="hero-card" id="tripHero">
+      <div class="hero-main">
+        <div class="hero-title-row">
+          <h2 id="tripTitle">載入中...</h2>
+          <button id="editTripBtn" class="btn btn-sm btn-outline no-print" type="button">編輯行程資訊</button>
+          <button id="deleteTripBtn" class="btn btn-sm btn-danger-ghost no-print" type="button">刪除行程</button>
+        </div>
+        <div class="hero-meta">
+          <span class="meta-pill" id="tripDestination">📍 未設定地點</span>
+          <span class="meta-pill" id="tripDates">📅 未設定日期</span>
+          <span class="meta-pill" id="tripDaysCount">🗓️ 0 天</span>
+        </div>
+        <p class="hero-note" id="tripNote"></p>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-box">
+          <span class="stat-label">預估總花費</span>
+          <strong class="stat-value" id="totalSpent">NT$ 0</strong>
+          <span class="stat-sub" id="budgetStatus">預算 NT$ 0</span>
+          <div class="progress-track">
+            <div class="progress-fill" id="budgetBar" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">行前打包進度</span>
+          <strong class="stat-value" id="packingPercent">0%</strong>
+          <span class="stat-sub" id="packingCount">0 / 0 項已完成</span>
+          <div class="progress-track">
+            <div class="progress-fill progress-teal" id="packingBar" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace">
+      <!-- Left: Itinerary Timeline -->
+      <section class="panel itinerary-panel">
+        <div class="panel-header">
+          <div class="day-tabs" id="dayTabs" role="tablist"></div>
+          <div class="day-actions no-print">
+            <button id="addDayBtn" class="btn btn-sm btn-outline" type="button">＋ 新增一天</button>
+            <button id="removeDayBtn" class="btn btn-sm btn-danger-ghost" type="button">刪除這天</button>
+          </div>
+        </div>
+
+        <div class="day-toolbar">
+          <div class="day-heading">
+            <h3 id="currentDayLabel">Day 1</h3>
+            <span class="day-cost-badge" id="currentDayCost">當日小計 NT$ 0</span>
+          </div>
+          <button id="addItemBtn" class="btn btn-primary no-print" type="button">＋ 新增行程項目</button>
+        </div>
+
+        <div id="timelineList" class="timeline-list"></div>
+      </section>
+
+      <!-- Right: Budget Breakdown & Packing Checklist -->
+      <aside class="sidebar">
+        <!-- Category Budget Breakdown -->
+        <section class="panel side-panel">
+          <div class="side-header">
+            <h3>💰 花費分類統計</h3>
+          </div>
+          <div id="categoryBreakdown" class="category-breakdown"></div>
+        </section>
+
+        <!-- Packing / Pre-trip Checklist -->
+        <section class="panel side-panel">
+          <div class="side-header">
+            <h3>🎒 行前準備清單</h3>
+          </div>
+          <form id="packingForm" class="inline-form no-print">
+            <input
+              id="packingInput"
+              type="text"
+              placeholder="新增要帶的東西或待辦（例如：充電器）"
+              autocomplete="off"
+              required
+            />
+            <button class="btn btn-primary btn-sm" type="submit">新增</button>
+          </form>
+          <ul id="packingList" class="packing-list"></ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal: Add / Edit Itinerary Item -->
+  <div id="itemModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="itemModalTitle">新增行程項目</h3>
+        <button class="icon-btn close-modal" data-close="itemModal" type="button" aria-label="關閉">✕</button>
+      </div>
+      <form id="itemForm" class="modal-form">
+        <input type="hidden" id="itemId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="itemTime">時間</label>
+            <input id="itemTime" type="time" value="09:00" required />
+          </div>
+          <div class="form-group">
+            <label for="itemCategory">分類</label>
+            <select id="itemCategory">
+              <option value="spot">景點</option>
+              <option value="food">美食</option>
+              <option value="transport">交通</option>
+              <option value="hotel">住宿</option>
+              <option value="shopping">購物</option>
+              <option value="other">其他</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="itemTitle">行程名稱 *</label>
+          <input id="itemTitle" type="text" placeholder="例如：赤崁樓散步、吃牛肉湯" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="itemLocation">地點（供 Google Maps 搜尋）</label>
+            <input id="itemLocation" type="text" placeholder="例如：台南市中西區民族路二段" />
+          </div>
+          <div class="form-group">
+            <label for="itemCost">預估花費（NT$）</label>
+            <input id="itemCost" type="number" min="0" step="10" value="0" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="itemNotes">備註</label>
+          <textarea id="itemNotes" rows="3" placeholder="營業時間、訂位代號、交通方式或必點美食..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost close-modal" data-close="itemModal" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">儲存項目</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Create / Edit Trip Info -->
+  <div id="tripModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tripModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tripModalTitle">建立新行程</h3>
+        <button class="icon-btn close-modal" data-close="tripModal" type="button" aria-label="關閉">✕</button>
+      </div>
+      <form id="tripForm" class="modal-form">
+        <input type="hidden" id="tripMode" value="create" />
+        <div class="form-group">
+          <label for="tripNameInput">行程名稱 *</label>
+          <input id="tripNameInput" type="text" placeholder="例如：東京 5 天 4 夜自由行" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="tripDestInput">目的地</label>
+            <input id="tripDestInput" type="text" placeholder="例如：日本・東京" />
+          </div>
+          <div class="form-group">
+            <label for="tripBudgetInput">目標總預算（NT$）</label>
+            <input id="tripBudgetInput" type="number" min="0" step="100" value="10000" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="tripStartInput">出發日期</label>
+            <input id="tripStartInput" type="date" />
+          </div>
+          <div class="form-group" id="tripDaysGroup">
+            <label for="tripDaysInput">初始天數</label>
+            <input id="tripDaysInput" type="number" min="1" max="30" value="3" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="tripNoteInput">行程簡介 / 備註</label>
+          <textarea id="tripNoteInput" rows="2" placeholder="這趟旅程的主題、同行夥伴或提醒事項..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost close-modal" data-close="tripModal" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">儲存行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
